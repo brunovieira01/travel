@@ -1125,7 +1125,7 @@
 
 <!-- ================= MAPA VIEW ================= -->
 <section class="view active" id="view-map">
-  <div class="loc-row"><button class="loc-btn" id="locate-btn" type="button">📍 Minha localização</button><span id="loc-status" role="status"></span></div>
+  <div class="loc-row"><button class="loc-btn" id="locate-btn" type="button">📍 Minha localização</button><span id="loc-status" role="status"></span><button class="loc-btn" id="scope-btn" type="button" hidden style="display:none;"></button><button class="link-btn" id="map-restore" type="button" hidden style="display:none;"></button></div>
   <button class="route-toggle" id="route-toggle" aria-expanded="false">Traçar rota entre dois pontos</button>
   <div class="map-toolbar">
     <input type="text" id="my-location-input" autocomplete="off" placeholder="Estou em… (toque pra ver a lista)">
@@ -1467,7 +1467,7 @@
    ========================================================== */
 // Bump a cada mudança (patch = correção, minor = feature) + entrada no CHANGELOG.md,
 // no mesmo commit. Aparece no header pra dar pra saber qual versão está carregada.
-const APP_VERSION = "2.23.0";
+const APP_VERSION = "2.24.0";
 
 /* ⚠️ ESTE ARQUIVO É PÚBLICO (github.com/brunovieira01/travel, GitHub Pages).
    A tela de login esconde a INTERFACE, não o fonte: qualquer pessoa baixa
@@ -3066,6 +3066,51 @@ const TRIPS = [
 /* ==========================================================
    ESTADO
    ========================================================== */
+/* ---------- LUGARES DE VIAGENS ANTERIORES ----------
+   Pedido dele (18/12/2026): com a viagem acabada, o mapa vira o mapa de tudo que ele já visitou.
+   Estes lugares moram só no mapa: ficam fora do catálogo, do Meus dias e da lista de rotas
+   (past:true), pra não poluir o planejamento do Japão. As coordenadas foram conferidas contra o
+   OpenStreetMap; cidades usam o centro da cidade. Ele ditou por voz: "Guarupaba" foi lido como
+   Garopaba e "Bruschi" como Brusque (SC) — se não for isso, é só apagar e dizer o nome certo. */
+const PAST_PLACES = (() => {
+  const mk = (id, name, city, country, lat, lng, mapQuery, blurb) => ({
+    id: "past-" + id, name, city, district: "", country, lat, lng, mapQuery, photoQuery: mapQuery,
+    tags: ["Viagem anterior", country], visitMin: 60, tier: 1, past: true, blurb: blurb || "Lugar de uma viagem anterior."
+  });
+  return [
+    mk("eiffel", "Torre Eiffel", "Paris", "França", 48.8584, 2.2945, "Eiffel Tower Paris"),
+    mk("champs-elysees", "Champs-Élysées", "Paris", "França", 48.8698, 2.3078, "Champs-Élysées Paris"),
+    mk("arco-triunfo", "Arco do Triunfo", "Paris", "França", 48.8738, 2.2950, "Arc de Triomphe Paris"),
+    mk("louvre", "Museu do Louvre", "Paris", "França", 48.8606, 2.3376, "Louvre Museum Paris"),
+    mk("trafalgar", "Trafalgar Square", "Londres", "Reino Unido", 51.5080, -0.1281, "Trafalgar Square London"),
+    mk("london-eye", "London Eye", "Londres", "Reino Unido", 51.5033, -0.1195, "London Eye"),
+    mk("buckingham", "Palácio de Buckingham", "Londres", "Reino Unido", 51.5014, -0.1419, "Buckingham Palace London"),
+    mk("royal-mile", "Royal Mile", "Edimburgo", "Reino Unido", 55.9503, -3.1883, "Royal Mile Edinburgh"),
+    mk("edinburgh-castle", "Castelo de Edimburgo", "Edimburgo", "Reino Unido", 55.9486, -3.1999, "Edinburgh Castle"),
+    mk("museu-escocia", "Museu Nacional da Escócia", "Edimburgo", "Reino Unido", 55.9470, -3.1888, "National Museum of Scotland Edinburgh"),
+    mk("red-light-ams", "Red Light District (De Wallen)", "Amsterdã", "Países Baixos", 52.3738, 4.8984, "De Wallen Amsterdam"),
+    mk("ams-centraal", "Estação Central de Amsterdã", "Amsterdã", "Países Baixos", 52.3791, 4.9003, "Amsterdam Centraal"),
+    mk("manneken-pis", "Manneken Pis", "Bruxelas", "Bélgica", 50.8450, 4.3500, "Manneken Pis Brussels"),
+    mk("disney-orlando", "Walt Disney World", "Orlando", "Estados Unidos", 28.3852, -81.5639, "Walt Disney World Orlando"),
+    mk("atlanta", "Atlanta", "Atlanta", "Estados Unidos", 33.7490, -84.3880, "Atlanta Georgia"),
+    mk("houston", "Houston", "Houston", "Estados Unidos", 29.7604, -95.3698, "Houston Texas"),
+    mk("cdmx", "Cidade do México", "Cidade do México", "México", 19.4326, -99.1332, "Zócalo Mexico City"),
+    mk("acapulco", "Acapulco", "Acapulco", "México", 16.8531, -99.8237, "Acapulco Mexico"),
+    mk("cancun", "Cancún", "Cancún", "México", 21.1619, -86.8515, "Cancún Mexico"),
+    mk("puebla", "Puebla", "Puebla", "México", 19.0414, -98.2063, "Puebla de Zaragoza Mexico"),
+    mk("santa-rita", "Santa Rita do Sapucaí", "Santa Rita do Sapucaí", "Brasil", -22.2536, -45.7019, "Santa Rita do Sapucaí Minas Gerais"),
+    mk("gramado", "Gramado", "Gramado", "Brasil", -29.3789, -50.8739, "Gramado Rio Grande do Sul"),
+    mk("rio", "Rio de Janeiro", "Rio de Janeiro", "Brasil", -22.9068, -43.1729, "Rio de Janeiro"),
+    mk("florianopolis", "Florianópolis", "Florianópolis", "Brasil", -27.5954, -48.5480, "Florianópolis Santa Catarina"),
+    mk("curitiba", "Curitiba", "Curitiba", "Brasil", -25.4284, -49.2733, "Curitiba Paraná"),
+    mk("garopaba", "Garopaba", "Garopaba", "Brasil", -28.0233, -48.6192, "Garopaba Santa Catarina"),
+    mk("sao-paulo", "São Paulo", "São Paulo", "Brasil", -23.5505, -46.6333, "São Paulo"),
+    mk("guararema", "Guararema", "Guararema", "Brasil", -23.4128, -46.0348, "Guararema São Paulo"),
+    mk("brusque", "Brusque", "Brusque", "Brasil", -27.0977, -48.9171, "Brusque Santa Catarina")
+  ];
+})();
+TRIPS[0].places.push(...PAST_PLACES);
+
 let currentTripId = TRIPS[0].id;
 let currentView = "map";
 let currentSubView = "blocos";   // sub-aba do Cronograma: blocos | dias
@@ -3159,7 +3204,7 @@ function ensureVisibleDay(){
 function deleteCount(){ return deletedPlaceIds().length + deletedBlockLabels().length; }
 function refreshRestoreButtons(){
   const n = deleteCount();
-  ["cat-restore", "blk-restore"].forEach(id => {
+  ["cat-restore", "blk-restore", "map-restore"].forEach(id => {
     const b = document.getElementById(id);
     if (!b) return;
     b.hidden = n === 0;
@@ -3369,6 +3414,9 @@ function boot(){
   const cr = document.getElementById("cat-restore"), br = document.getElementById("blk-restore");
   if (cr) cr.onclick = restoreDeleted;
   if (br) br.onclick = restoreDeleted;
+  const mr = document.getElementById("map-restore"), sc = document.getElementById("scope-btn");
+  if (mr) mr.onclick = restoreDeleted;
+  if (sc) sc.onclick = toggleMapScope;
   refreshRestoreButtons();
   requestUserLocation();
   appReady = true;
@@ -3592,6 +3640,41 @@ const redPinDataUri = (color) => `data:image/svg+xml;utf8,${encodeURIComponent(
     <circle cx="13" cy="13" r="4.5" fill="#0E141F"/>
   </svg>`
 )}`;
+
+/* ---------- MODO "VIAGEM ACABOU": o mapa mostra tudo que ele já visitou ----------
+   Depois do último dia da viagem, o mapa deixa de ser ferramenta de planejamento: mostra todas as
+   atrações (as marcadas "já fui" também), ignora o filtro de tier e usa uma cor só, porque a cor
+   por tier só serve pra decidir o que fazer. Um botão alterna entre "Tudo que visitei" e
+   "Só o Japão". Antes do fim da viagem, nada muda. */
+const PIN_COLOR_DONE = "#E8492A";
+function tripOver(){
+  const last = TRIP_DATES[TRIP_DATES.length - 1];
+  return !!last && todayKeyLocal() > last.key;
+}
+function mapScope(){ return storageGet("map_scope", "all") === "japan" ? "japan" : "all"; }
+function worldMode(){ return tripOver() && mapScope() === "all"; }
+function mapPlaces(trip){
+  if (tripOver()) return mapScope() === "all" ? trip.places.slice() : trip.places.filter(p => !p.past);
+  const tiers = activeTiers();
+  return trip.places.filter(p => !p.past && tiers.includes(p.tier) && !isHidden(p.id));
+}
+function pinColor(p){ return tripOver() ? PIN_COLOR_DONE : tierColor(p.tier); }
+function labelZoomFor(p){ return tripOver() ? (p.past ? 5 : 11) : labelMinZoom(p.tier); }
+function syncMapModeUi(){
+  const over = tripOver();
+  const filters = document.querySelector("#view-map .tier-filters");
+  if (filters) filters.style.display = over ? "none" : "";
+  const b = document.getElementById("scope-btn");
+  if (b) {
+    b.hidden = !over;
+    b.style.display = over ? "" : "none";
+    b.textContent = mapScope() === "all" ? "🌍 Tudo que visitei" : "🇯🇵 Só o Japão";
+  }
+}
+function toggleMapScope(){
+  storageSet("map_scope", mapScope() === "all" ? "japan" : "all");
+  renderMapView();
+}
 
 function activeTiers(){
   return Array.from(document.querySelectorAll(".tier-cb")).filter(cb => cb.checked).map(cb => Number(cb.value));
@@ -3829,22 +3912,23 @@ async function renderStayMarkers(){
 
 function renderMapView(){
   const trip = currentTrip();
-  const tiers = activeTiers();
-  const visiblePlaces = trip.places.filter(p => tiers.includes(p.tier) && !isHidden(p.id));
+  const visiblePlaces = mapPlaces(trip);
+  syncMapModeUi();
+  const hoods = worldMode() ? [] : (trip.neighborhoods || []);   // rótulos de bairro de Tóquio poluem o mapa-múndi
 
   if (usingGoogle) {
     renderGoogleMarkers(gMapMapa, visiblePlaces);
-    renderNeighborhoodLabels(gMapMapa, trip.neighborhoods || []);
+    renderNeighborhoodLabels(gMapMapa, hoods);
   } else {
     lMarkersMapa.clearLayers();
     renderUserLocationMarker("mapa");   // clearLayers apagava a bolinha azul a cada redesenho
     visiblePlaces.forEach(p => {
-      const icon = L.icon({ iconUrl: redPinDataUri(tierColor(p.tier)), iconSize:[24,34], iconAnchor:[12,34], popupAnchor:[0,-30] });
+      const icon = L.icon({ iconUrl: redPinDataUri(pinColor(p)), iconSize:[24,34], iconAnchor:[12,34], popupAnchor:[0,-30] });
       const m = L.marker([p.lat, p.lng], { icon }).addTo(lMarkersMapa);
       m.on("click", () => openPlaceModal(p));
       m.bindTooltip(p.name);
     });
-    (trip.neighborhoods || []).forEach(n => {
+    hoods.forEach(n => {
       L.marker([n.lat, n.lng], {
         icon: L.divIcon({ className: "", html: `<div class="map-neighborhood-label" style="position:static;transform:none;">${n.name}</div>`, iconSize:[0,0] }),
         interactive: false
@@ -3932,14 +4016,14 @@ function renderGoogleMarkers(map, places){
   map._customMarkers = places.map(p => {
     const marker = new google.maps.Marker({
       position:{lat:p.lat,lng:p.lng}, map, title:p.name,
-      icon: { url: redPinDataUri(tierColor(p.tier)), scaledSize: new google.maps.Size(p.tier === 1 ? 30 : 24, p.tier === 1 ? 43 : 34), anchor: new google.maps.Point(p.tier === 1 ? 15 : 12, p.tier === 1 ? 43 : 34) }
+      icon: { url: redPinDataUri(pinColor(p)), scaledSize: new google.maps.Size(p.tier === 1 ? 30 : 24, p.tier === 1 ? 43 : 34), anchor: new google.maps.Point(p.tier === 1 ? 15 : 12, p.tier === 1 ? 43 : 34) }
     });
     marker.addListener("click", () => openPlaceModal(p));
     return marker;
   });
   map._customLabels = places.map(p => {
     const label = new PlaceLabel(new google.maps.LatLng(p.lat, p.lng), p.name);
-    label.minZoom = labelMinZoom(p.tier);
+    label.minZoom = labelZoomFor(p);
     label.setMap(map);
     label.setVisible(map.getZoom() >= label.minZoom);
     return label;
@@ -3956,7 +4040,7 @@ async function openPlaceModal(place){
   const modal = document.getElementById("place-modal");
   document.getElementById("modal-title").textContent = place.name;
   document.getElementById("modal-tags").innerHTML = place.tags.map(t => `<span class="tag">${t}</span>`).join("") + (place.period ? `<span class="tag">${periodLabel(place.period)}</span>` : "");
-  const descParts = [`${place.city} · ~${place.visitMin} min de visita`];
+  const descParts = [place.past ? `${place.city} · ${place.country} · viagem anterior` : `${place.city} · ~${place.visitMin} min de visita`];
   if (place.blurb) descParts.push(place.blurb);
   if (place.detail) descParts.push(place.detail);
   if (place.bestTime) descParts.push(`🕐 Melhor horário: ${place.bestTime}`);
@@ -3964,9 +4048,10 @@ async function openPlaceModal(place){
   document.getElementById("modal-pin-link").href = directionsUrl(place);
   document.getElementById("modal-pin-link").dataset.pinFor = place.id;
   const modalTier = document.getElementById("modal-tier");
-  const paintModalTier = () => { modalTier.innerHTML = tierQuick(place); wireTierButtons(modalTier, () => { paintModalTier(); renderCatalog(); renderMapView(); renderTimeline(); }); };
+  const paintModalTier = () => { modalTier.innerHTML = place.past ? "" : tierQuick(place); wireTierButtons(modalTier, () => { paintModalTier(); renderCatalog(); renderMapView(); renderTimeline(); }); };
   paintModalTier();
   document.getElementById("modal-del-btn").onclick = () => { if (deletePlace(place.id)) closePlaceModal(); };
+  document.getElementById("modal-hide-btn").style.display = place.past ? "none" : "";
   document.getElementById("modal-hide-btn").onclick = () => { markVisited(place.id); closePlaceModal(); renderMapView(); renderTimeline(); };
 
   const carousel = document.getElementById("modal-carousel");
@@ -4029,7 +4114,7 @@ function renderRouteOptions(){
     const loc = storageGet(`stayloc_${s.id}`, null);
     if (loc && s.name) add(`${s.name} · hospedagem`, loc);
   });
-  currentTrip().places.forEach(p => add(routeLabelFor(p), { lat: p.lat, lng: p.lng }));
+  currentTrip().places.filter(p => !p.past).forEach(p => add(routeLabelFor(p), { lat: p.lat, lng: p.lng }));
 
   // se a lista mudou embaixo de um menu aberto, redesenha
   if (comboOpen) comboOpen.draw();
@@ -6262,7 +6347,7 @@ function renderMyPlan(){
     ? `${all.length} entrada${all.length > 1 ? "s" : ""} em ${days} dia${days > 1 ? "s" : ""} · ${withTime} com horário`
     : "Nenhuma entrada ainda — escolha uma atração no dia, ou use “+ Entrada livre”.";
 
-  const optionsHtml = [...trip.places]
+  const optionsHtml = [...trip.places.filter(p => !p.past)]
     .sort((a,b) => (a.city || "").localeCompare(b.city || "") || a.name.localeCompare(b.name))
     .map(p => `<option value="${p.id}">${esc(p.city)} · ${esc(p.name)}${p.cost && p.cost !== "A conferir" ? " — " + esc(p.cost) : ""}</option>`)
     .join("");
@@ -6370,7 +6455,7 @@ function openPlanModal(dateKey, item){
   daySel.value = dateKey || TRIP_DATES[0].key;
 
   const placeSel = document.getElementById("plan-place");
-  placeSel.innerHTML = `<option value="">— nenhuma (entrada livre) —</option>` + [...currentTrip().places]
+  placeSel.innerHTML = `<option value="">— nenhuma (entrada livre) —</option>` + [...currentTrip().places.filter(p => !p.past)]
     .sort((a,b) => (a.city || "").localeCompare(b.city || "") || a.name.localeCompare(b.name))
     .map(p => `<option value="${p.id}">${esc(p.city)} · ${esc(p.name)}</option>`).join("");
   placeSel.value = item?.placeId || "";
@@ -6927,7 +7012,7 @@ function renderCatalog(){
   const tiers = Array.from(document.querySelectorAll(".cat-tier-cb")).filter(cb => cb.checked).map(cb => Number(cb.value));
   const hideVisited = document.getElementById("cat-hide-visited").checked;
 
-  let list = trip.places.filter(p => tiers.includes(p.tier));
+  let list = trip.places.filter(p => !p.past && tiers.includes(p.tier));
   if (hideVisited) list = list.filter(p => !isHidden(p.id));
   if (term) {
     list = list.filter(p => [p.name, p.city, p.district, p.blurb, p.detail, (p.tags||[]).join(" ")]
@@ -7384,7 +7469,7 @@ function addNearbyOption(dayIndex, slotIndex, currentIds, slotTime){
   const refPlace = placeById(currentIds[0]);
   if (!refPlace) return;
   const targetPeriod = periodBucketFromTime(slotTime);
-  const candidates = trip.places
+  const candidates = trip.places.filter(p => !p.past)
     .filter(p => !currentIds.includes(p.id) && !isHidden(p.id))
     .map(p => ({ p, d: haversine(refPlace, p), periodMatch: p.period === targetPeriod ? 0 : 1 }))
     // prioriza lugares com período compatível com o horário do slot; empate é resolvido por distância

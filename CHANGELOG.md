@@ -4,6 +4,15 @@ Versão fica em `APP_VERSION`, no topo do `<script>` do `index.html`, e aparece 
 ao lado do título. Regra: bump no mesmo commit da mudança — patch para correção,
 minor para feature.
 
+## 2.24.0 — 2026-12-18
+
+**Com a viagem acabada, o mapa vira o mapa de tudo que ele já visitou.** Pedido dele, por voz.
+- **Depois do último dia (13/12), o mapa mostra todas as atrações:** as marcadas "já fui" também, sem o filtro de tier. Os pins passam a ter **uma cor só**: a cor por tier serve pra decidir o que fazer, não pra olhar o que já foi (ele disse que não tinha certeza; antes do fim da viagem tudo continua igual). Os rótulos de bairro de Tóquio saem desse modo, porque poluem o mapa-múndi.
+- **Botão "🌍 Tudo que visitei" / "🇯🇵 Só o Japão"** na aba Mapa, com a escolha lembrada.
+- **29 lugares de viagens anteriores**, só no mapa: Paris (Torre Eiffel, Champs-Élysées, Arco do Triunfo, Louvre), Londres (Trafalgar Square, London Eye, Palácio de Buckingham), Edimburgo (Royal Mile, Castelo, Museu Nacional da Escócia), Amsterdã (Red Light District, Estação Central), Bruxelas (Manneken Pis), Orlando (Disney), Atlanta, Houston, México (Cidade do México, Acapulco, Cancún, Puebla) e Brasil (Santa Rita do Sapucaí, Gramado, Rio, Florianópolis, Curitiba, Garopaba, São Paulo, Guararema, Brusque). Coordenadas conferidas contra o OpenStreetMap. Ficam fora do catálogo, do Meus dias e da lista de rotas; dá pra apagar e restaurar pelo popup.
+- Dois nomes foram lidos de uma transcrição de voz: "Garopaba" e "Brusque" (SC). A cidade perto de Orlando ficou de fora: ele não lembrou o nome.
+- 29 checagens novas (dados, antes e depois da viagem, os dois motores de mapa, listas de planejamento, popup, apagar e restaurar), mais as 94 anteriores. Não testado no Google Maps de verdade.
+
 ## 2.23.0 — 2026-12-18
 
 **Minha localização arrumada, e dá pra apagar atrações e blocos.** Pedidos dele.
