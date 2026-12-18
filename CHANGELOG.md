@@ -4,6 +4,14 @@ Versão fica em `APP_VERSION`, no topo do `<script>` do `index.html`, e aparece 
 ao lado do título. Regra: bump no mesmo commit da mudança — patch para correção,
 minor para feature.
 
+## 2.25.0 — 2026-12-18
+
+**"🌍 Todas as viagens" no seletor de viagem.** Pedido dele.
+- O seletor de viagem do topo ganhou a opção **Todas as viagens**. Escolher mostra o mapa de tudo que ele já visitou (Japão + viagens anteriores), com uma cor só, e leva direto à aba Mapa. Escolher a viagem do Japão volta ao mapa dela. É o único controle: o botão "Tudo que visitei / Só o Japão" da versão anterior saiu.
+- Funciona também durante uma viagem (aí o padrão continua sendo o mapa de planejamento). Depois do fim da viagem, sem escolha guardada, o seletor já abre em "Todas as viagens". As outras abas continuam trabalhando sobre a viagem do Japão.
+- Entrou **Belo Horizonte**. "Bruschi" era **Brusque** (confirmado). A cidade perto de Orlando ("algo com Lake") continua de fora: o palpite Lake Buena Vista estava errado e ele não lembra o nome.
+- 34 checagens nesta versão (incluindo "Todas as viagens" antes e depois da viagem, os dois motores de mapa e as outras abas), mais as 94 anteriores.
+
 ## 2.24.0 — 2026-12-18
 
 **Com a viagem acabada, o mapa vira o mapa de tudo que ele já visitou.** Pedido dele, por voz.

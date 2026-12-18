@@ -1125,7 +1125,7 @@
 
 <!-- ================= MAPA VIEW ================= -->
 <section class="view active" id="view-map">
-  <div class="loc-row"><button class="loc-btn" id="locate-btn" type="button">📍 Minha localização</button><span id="loc-status" role="status"></span><button class="loc-btn" id="scope-btn" type="button" hidden style="display:none;"></button><button class="link-btn" id="map-restore" type="button" hidden style="display:none;"></button></div>
+  <div class="loc-row"><button class="loc-btn" id="locate-btn" type="button">📍 Minha localização</button><span id="loc-status" role="status"></span><button class="link-btn" id="map-restore" type="button" hidden style="display:none;"></button></div>
   <button class="route-toggle" id="route-toggle" aria-expanded="false">Traçar rota entre dois pontos</button>
   <div class="map-toolbar">
     <input type="text" id="my-location-input" autocomplete="off" placeholder="Estou em… (toque pra ver a lista)">
@@ -1467,7 +1467,7 @@
    ========================================================== */
 // Bump a cada mudança (patch = correção, minor = feature) + entrada no CHANGELOG.md,
 // no mesmo commit. Aparece no header pra dar pra saber qual versão está carregada.
-const APP_VERSION = "2.24.0";
+const APP_VERSION = "2.25.0";
 
 /* ⚠️ ESTE ARQUIVO É PÚBLICO (github.com/brunovieira01/travel, GitHub Pages).
    A tela de login esconde a INTERFACE, não o fonte: qualquer pessoa baixa
@@ -3070,8 +3070,9 @@ const TRIPS = [
    Pedido dele (18/12/2026): com a viagem acabada, o mapa vira o mapa de tudo que ele já visitou.
    Estes lugares moram só no mapa: ficam fora do catálogo, do Meus dias e da lista de rotas
    (past:true), pra não poluir o planejamento do Japão. As coordenadas foram conferidas contra o
-   OpenStreetMap; cidades usam o centro da cidade. Ele ditou por voz: "Guarupaba" foi lido como
-   Garopaba e "Bruschi" como Brusque (SC) — se não for isso, é só apagar e dizer o nome certo. */
+   OpenStreetMap; cidades usam o centro da cidade. Ele ditou por voz: "Bruschi" era Brusque
+   (confirmado) e "Guarupaba" foi lido como Garopaba (não confirmado). A cidade perto de Orlando
+   ("algo com Lake") ficou de fora: o palpite Lake Buena Vista estava errado e ele não lembra o nome. */
 const PAST_PLACES = (() => {
   const mk = (id, name, city, country, lat, lng, mapQuery, blurb) => ({
     id: "past-" + id, name, city, district: "", country, lat, lng, mapQuery, photoQuery: mapQuery,
@@ -3106,7 +3107,8 @@ const PAST_PLACES = (() => {
     mk("garopaba", "Garopaba", "Garopaba", "Brasil", -28.0233, -48.6192, "Garopaba Santa Catarina"),
     mk("sao-paulo", "São Paulo", "São Paulo", "Brasil", -23.5505, -46.6333, "São Paulo"),
     mk("guararema", "Guararema", "Guararema", "Brasil", -23.4128, -46.0348, "Guararema São Paulo"),
-    mk("brusque", "Brusque", "Brusque", "Brasil", -27.0977, -48.9171, "Brusque Santa Catarina")
+    mk("brusque", "Brusque", "Brusque", "Brasil", -27.0977, -48.9171, "Brusque Santa Catarina"),
+    mk("belo-horizonte", "Belo Horizonte", "Belo Horizonte", "Brasil", -19.9167, -43.9345, "Belo Horizonte Minas Gerais")
   ];
 })();
 TRIPS[0].places.push(...PAST_PLACES);
@@ -3414,9 +3416,8 @@ function boot(){
   const cr = document.getElementById("cat-restore"), br = document.getElementById("blk-restore");
   if (cr) cr.onclick = restoreDeleted;
   if (br) br.onclick = restoreDeleted;
-  const mr = document.getElementById("map-restore"), sc = document.getElementById("scope-btn");
+  const mr = document.getElementById("map-restore");
   if (mr) mr.onclick = restoreDeleted;
-  if (sc) sc.onclick = toggleMapScope;
   refreshRestoreButtons();
   requestUserLocation();
   appReady = true;
@@ -3478,10 +3479,18 @@ function showApiKeyNote(){
    ========================================================== */
 function renderTripSelect(){
   const sel = document.getElementById("trip-select");
-  sel.innerHTML = TRIPS.map(t => `<option value="${t.id}">${t.title}</option>`).join("");
-  sel.value = currentTripId;
+  sel.innerHTML = TRIPS.map(t => `<option value="${t.id}">${t.title}</option>`).join("")
+    + `<option value="${ALL_TRIPS_VALUE}">🌍 Todas as viagens</option>`;
+  sel.value = worldMode() ? ALL_TRIPS_VALUE : currentTripId;
   document.getElementById("trip-title").textContent = currentTrip().title;
   sel.onchange = () => {
+    if (sel.value === ALL_TRIPS_VALUE) {
+      setMapScope("all");
+      const mapTab = document.querySelector('.view-tab[data-view="map"]');
+      if (mapTab && currentView !== "map") mapTab.click();
+      return;
+    }
+    storageSet("map_scope", "japan");
     currentTripId = sel.value;
     applyDeletions();
     applyTierOverrides();
@@ -3651,29 +3660,37 @@ function tripOver(){
   const last = TRIP_DATES[TRIP_DATES.length - 1];
   return !!last && todayKeyLocal() > last.key;
 }
-function mapScope(){ return storageGet("map_scope", "all") === "japan" ? "japan" : "all"; }
-function worldMode(){ return tripOver() && mapScope() === "all"; }
+const ALL_TRIPS_VALUE = "__all__";
+/* O seletor de viagem do topo ganha "🌍 Todas as viagens": mostra o mapa de tudo que ele já visitou
+   (Japão + viagens anteriores), sempre com uma cor só. Escolher uma viagem volta ao mapa dela.
+   Sem escolha guardada, depois do fim da viagem o padrão é "todas". */
+function mapScope(){
+  const v = storageGet("map_scope", null);
+  if (v === "all" || v === "japan") return v;
+  return tripOver() ? "all" : "japan";
+}
+function worldMode(){ return mapScope() === "all"; }
+function setMapScope(v){
+  storageSet("map_scope", v === "all" ? "all" : "japan");
+  syncTripSelect();
+  renderMapView();
+}
+function syncTripSelect(){
+  const sel = document.getElementById("trip-select");
+  if (sel) sel.value = worldMode() ? ALL_TRIPS_VALUE : currentTripId;
+}
 function mapPlaces(trip){
-  if (tripOver()) return mapScope() === "all" ? trip.places.slice() : trip.places.filter(p => !p.past);
+  if (worldMode()) return trip.places.slice();
+  if (tripOver()) return trip.places.filter(p => !p.past);
   const tiers = activeTiers();
   return trip.places.filter(p => !p.past && tiers.includes(p.tier) && !isHidden(p.id));
 }
-function pinColor(p){ return tripOver() ? PIN_COLOR_DONE : tierColor(p.tier); }
-function labelZoomFor(p){ return tripOver() ? (p.past ? 5 : 11) : labelMinZoom(p.tier); }
+function oneColorMap(){ return worldMode() || tripOver(); }
+function pinColor(p){ return oneColorMap() ? PIN_COLOR_DONE : tierColor(p.tier); }
+function labelZoomFor(p){ return oneColorMap() ? (p.past ? 5 : 11) : labelMinZoom(p.tier); }
 function syncMapModeUi(){
-  const over = tripOver();
   const filters = document.querySelector("#view-map .tier-filters");
-  if (filters) filters.style.display = over ? "none" : "";
-  const b = document.getElementById("scope-btn");
-  if (b) {
-    b.hidden = !over;
-    b.style.display = over ? "" : "none";
-    b.textContent = mapScope() === "all" ? "🌍 Tudo que visitei" : "🇯🇵 Só o Japão";
-  }
-}
-function toggleMapScope(){
-  storageSet("map_scope", mapScope() === "all" ? "japan" : "all");
-  renderMapView();
+  if (filters) filters.style.display = oneColorMap() ? "none" : "";
 }
 
 function activeTiers(){
