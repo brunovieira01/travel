@@ -4,6 +4,17 @@ Versão fica em `APP_VERSION`, no topo do `<script>` do `index.html`, e aparece 
 ao lado do título. Regra: bump no mesmo commit da mudança — patch para correção,
 minor para feature.
 
+## 2.23.0 — 2026-12-18
+
+**Minha localização arrumada, e dá pra apagar atrações e blocos.** Pedidos dele.
+- **Localização.** Antes, o app pedia a posição uma vez, em silêncio, ao abrir; qualquer erro era engolido. Agora há um botão **📍 Minha localização** sempre visível na aba Mapa, com uma linha que diz o que aconteceu: achou (com a precisão), permissão bloqueada (e como liberar), sem sinal, demorou demais, ou precisão ruim (rede/VPN). Se a primeira tentativa der tempo esgotado, tenta de novo com alta precisão. Ao achar, leva o mapa até você e passa a valer mais que um ponto manual antigo.
+- **Bolinha azul que sumia.** No mapa alternativo (Leaflet), todo redesenho apagava a bolinha (filtro de tier, "já fui", trocar de aba). Agora ela é redesenhada, uma vez só.
+- **Apagar atração.** Botão "Apagar" em cada atração (Atrações e janela de detalhes), com confirmação. Sai de Atrações, do Mapa e das escolhas dos blocos; blocos e dias que já a usavam continuam funcionando.
+- **Apagar bloco.** Botão "Apagar este bloco" no topo de cada bloco. O bloco é escondido pelo nome (as escolhas salvas dos outros blocos são por posição e não mexem). Sempre sobra pelo menos um.
+- **Restaurar.** "Restaurar o que apaguei (N)" nas abas Atrações e Blocos.
+- As duas coisas sincronizam entre aparelhos na mesma tabela do "Já fui" (linhas `del~p~` e `del~b~`, `visited:false`), sem migração.
+- Verificado em navegador simulado com GPS falso (sucesso, negado, tempo esgotado, sem sinal, precisão ruim) e banco falso compartilhado por dois aparelhos: 39 checagens, mais as 55 anteriores. Não testado num GPS real nem no banco real.
+
 ## 2.22.0 — 2026-11-23
 
 **Botão rápido de tier, Meus dias ligado ao "Já fui", e duas reservas no plano.** Pedidos dele.

@@ -837,6 +837,14 @@
   .plan-visited{ display:inline-block; margin-left:8px; padding:1px 8px; border-radius:10px; background:rgba(46,196,182,.18);
                  color:#2EC4B6; font-size:11.5px; font-weight:700; vertical-align:middle; }
   .plan-item.is-visited .plan-item-name{ opacity:.65; }
+  .loc-row{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:6px 12px 2px; }
+  .loc-btn{ padding:8px 14px; border-radius:10px; border:1px solid var(--line); background:transparent; color:inherit; font-weight:700; cursor:pointer; }
+  #loc-status{ font-size:12.5px; opacity:.9; flex:1; min-width:180px; }
+  #loc-status[data-kind="err"]{ color:#E8492A; }
+  #loc-status[data-kind="warn"]{ color:#F2B01E; }
+  #loc-status[data-kind="ok"]{ color:#2EC4B6; }
+  .block-del-row{ display:flex; justify-content:flex-end; margin:0 0 6px; }
+  .restore-row{ padding:4px 12px; }
   .cat-empty{ padding: var(--s8) var(--gutter); text-align:center; color: var(--ink-3); font-size: 14px; }
   .tags{ display:flex; gap: 6px; flex-wrap:wrap; }
   .tag{
@@ -1117,6 +1125,7 @@
 
 <!-- ================= MAPA VIEW ================= -->
 <section class="view active" id="view-map">
+  <div class="loc-row"><button class="loc-btn" id="locate-btn" type="button">📍 Minha localização</button><span id="loc-status" role="status"></span></div>
   <button class="route-toggle" id="route-toggle" aria-expanded="false">Traçar rota entre dois pontos</button>
   <div class="map-toolbar">
     <input type="text" id="my-location-input" autocomplete="off" placeholder="Estou em… (toque pra ver a lista)">
@@ -1151,6 +1160,7 @@
 
   <div class="sub-view active" id="sub-blocos">
     <nav class="day-tabs" id="day-tabs"></nav>
+    <div class="restore-row"><button class="link-btn" id="blk-restore" type="button" hidden style="display:none;"></button></div>
     <main class="crono">
       <div class="timeline-wrap">
         <div class="timeline" id="timeline"></div>
@@ -1407,6 +1417,7 @@
     <label><input type="checkbox" class="cat-tier-cb" value="2" checked> Tier 2</label>
     <label><input type="checkbox" class="cat-tier-cb" value="3" checked> Tier 3</label>
     <label><input type="checkbox" id="cat-hide-visited"> Ocultar "já fui"</label>
+    <button class="link-btn" id="cat-restore" type="button" hidden style="display:none;"></button>
   </div>
   <div id="catalog-body"></div>
 </section>
@@ -1425,6 +1436,7 @@
         <a class="pin-link" id="modal-pin-link" target="_blank" rel="noopener">Ver no mapa</a>
         <span id="modal-tier"></span>
         <button class="link-btn" id="modal-hide-btn">Já fui</button>
+        <button class="link-btn" id="modal-del-btn" type="button">Apagar</button>
       </div>
     </div>
   </div>
@@ -1455,7 +1467,7 @@
    ========================================================== */
 // Bump a cada mudança (patch = correção, minor = feature) + entrada no CHANGELOG.md,
 // no mesmo commit. Aparece no header pra dar pra saber qual versão está carregada.
-const APP_VERSION = "2.22.0";
+const APP_VERSION = "2.23.0";
 
 /* ⚠️ ESTE ARQUIVO É PÚBLICO (github.com/brunovieira01/travel, GitHub Pages).
    A tela de login esconde a INTERFACE, não o fonte: qualquer pessoa baixa
@@ -3092,7 +3104,7 @@ function legColor(baseColor, i){ return shadeColor(baseColor, [0, -22, 20, -35, 
 function legMidpoint(a, b){ return { lat: (a.lat + b.lat) / 2, lng: (a.lng + b.lng) / 2 }; }
 
 function currentTrip(){ return TRIPS.find(t => t.id === currentTripId); }
-function placeById(id){ return currentTrip().places.find(p => p.id === id); }
+function placeById(id){ const t = currentTrip(); return t.places.find(p => p.id === id) || (t._allPlaces || []).find(p => p.id === id); }
 
 /* ---------- persistência (localStorage, com fallback silencioso) ---------- */
 function storageGet(key, fallback){
@@ -3116,6 +3128,87 @@ function storageSet(key, value){
   storageSet("photos_rev", 3);
 })();
 
+/* ---- apagar atração / bloco ----
+   "Apagar" não mexe no código do app: guarda o id (atração) ou o nome (bloco) numa lista dele,
+   que sincroniza na mesma tabela do "Já fui" (place_status) como linha "del~p~id" ou
+   "del~b~nome" com visited:false — não precisa de migração.
+   Atração apagada sai de Atrações, do Mapa e das escolhas dos blocos, mas placeById ainda a
+   acha, pra Meus dias e blocos que já a usavam não quebrarem.
+   Bloco é escondido pelo nome, não tirado do array: as escolhas salvas dele são por posição. */
+const DEL_ROW = /^del~([pb])~(.+)$/;
+function delPlacesKey(){ return `deleted_places_${currentTripId}`; }
+function delBlocksKey(){ return `deleted_blocks_${currentTripId}`; }
+function deletedPlaceIds(){ return storageGet(delPlacesKey(), []); }
+function deletedBlockLabels(){ return storageGet(delBlocksKey(), []); }
+function isPlaceGone(id){ return deletedPlaceIds().includes(id); }
+function isBlockDeleted(day){ return !!day && deletedBlockLabels().includes(day.label); }
+function applyDeletions(){
+  const t = currentTrip();
+  if (!t._allPlaces) t._allPlaces = t.places.slice();
+  const gone = new Set(deletedPlaceIds());
+  t.places = t._allPlaces.filter(p => !gone.has(p.id));
+}
+function visibleDayIndexes(){
+  const t = currentTrip();
+  return t.days.map((d, i) => i).filter(i => !isBlockDeleted(t.days[i]));
+}
+function ensureVisibleDay(){
+  const vis = visibleDayIndexes();
+  if (vis.length && !vis.includes(currentDayIndex)) currentDayIndex = vis[0];
+}
+function deleteCount(){ return deletedPlaceIds().length + deletedBlockLabels().length; }
+function refreshRestoreButtons(){
+  const n = deleteCount();
+  ["cat-restore", "blk-restore"].forEach(id => {
+    const b = document.getElementById(id);
+    if (!b) return;
+    b.hidden = n === 0;
+    b.style.display = n === 0 ? "none" : "";
+    b.textContent = `Restaurar o que apaguei (${n})`;
+  });
+}
+function afterDeleteRefresh(){
+  applyDeletions();
+  ensureVisibleDay();
+  refreshRestoreButtons();
+  if (typeof renderRouteOptions === "function") { try { renderRouteOptions(); } catch(e){ /* lista de rota é só conforto */ } }
+  renderCatalog(); renderMapView(); renderDayTabs(); renderTimeline(); updateCronoMap();
+  if (currentView === "schedule" && currentSubView === "dias") renderMyPlan();
+}
+function deletePlace(id){
+  const p = placeById(id);
+  if (!p) return false;
+  if (!confirm(`Apagar "${p.name}" do app? Os blocos e dias que já usam essa atração continuam. Dá pra restaurar depois.`)) return false;
+  const l = deletedPlaceIds();
+  if (!l.includes(id)) l.push(id);
+  storageSet(delPlacesKey(), l);
+  afterDeleteRefresh();
+  pushPlaceStatus();
+  return true;
+}
+function deleteBlock(index){
+  const day = currentTrip().days[index];
+  if (!day) return false;
+  if (visibleDayIndexes().length <= 1) { toast("Precisa sobrar pelo menos um bloco."); return false; }
+  if (!confirm(`Apagar o bloco "${day.label}"? Os outros blocos não mudam. Dá pra restaurar depois.`)) return false;
+  const l = deletedBlockLabels();
+  if (!l.includes(day.label)) l.push(day.label);
+  storageSet(delBlocksKey(), l);
+  const vis = visibleDayIndexes();
+  currentDayIndex = vis.find(i => i > index) ?? vis[vis.length - 1];
+  afterDeleteRefresh();
+  pushPlaceStatus();
+  return true;
+}
+function restoreDeleted(){
+  if (!deleteCount()) return;
+  if (!confirm(`Restaurar tudo que você apagou (${deleteCount()})?`)) return;
+  storageSet(delPlacesKey(), []);
+  storageSet(delBlocksKey(), []);
+  afterDeleteRefresh();
+  pushPlaceStatus();
+}
+
 /* ---- importância (tier) trocada por ele ----
    O tier de fábrica fica em _tier0; a troca dele vale por cima. Vai pro banco na mesma
    tabela do "Já fui" (place_status), como linha "tier~N~id" com visited:false — assim não
@@ -3124,7 +3217,8 @@ const TIER_ROW = /^tier~([123])~(.+)$/;
 function tierOvrKey(){ return `tier_ovr_${currentTripId}`; }
 function applyTierOverrides(){
   const o = storageGet(tierOvrKey(), {});
-  currentTrip().places.forEach(p => {
+  const t0 = currentTrip();
+  (t0._allPlaces || t0.places).forEach(p => {
     if (p._tier0 === undefined) p._tier0 = p.tier;
     p.tier = o[p.id] || p._tier0;
   });
@@ -3253,6 +3347,7 @@ function boot(){
   attachCombo(document.getElementById("my-location-input"), () => routeLabels, () => setManualLocation());
   attachCombo(document.getElementById("origin-input"), () => routeLabels);
   attachCombo(document.getElementById("dest-input"), () => routeLabels);
+  applyDeletions();
   applyTierOverrides();
   migratePlanFormat();
   if (!sb) applyPlanSeed();
@@ -3270,6 +3365,11 @@ function boot(){
   wireCosts();
   wireCheckControls();
   renderAuthBar();
+  wireLocateButton();
+  const cr = document.getElementById("cat-restore"), br = document.getElementById("blk-restore");
+  if (cr) cr.onclick = restoreDeleted;
+  if (br) br.onclick = restoreDeleted;
+  refreshRestoreButtons();
   requestUserLocation();
   appReady = true;
 }
@@ -3335,7 +3435,10 @@ function renderTripSelect(){
   document.getElementById("trip-title").textContent = currentTrip().title;
   sel.onchange = () => {
     currentTripId = sel.value;
+    applyDeletions();
     applyTierOverrides();
+    ensureVisibleDay();
+    refreshRestoreButtons();
     currentDayIndex = 0;
     document.getElementById("trip-title").textContent = currentTrip().title;
     renderMapView();
@@ -3547,26 +3650,92 @@ async function setManualLocation(){
   updateCronoMap();
 }
 
+/* ---------- "Minha localização": botão visível, tentativas e mensagem do que aconteceu ----------
+   Antes: um único pedido silencioso ao abrir o app, e qualquer erro (permissão negada, sem
+   sinal, demora) era engolido — de fora, "não funciona" e pronto. Agora o botão 📍 refaz o
+   pedido, tenta de novo com alta precisão se o primeiro der tempo esgotado, diz o motivo em
+   português e leva o mapa até você.
+   userLocation guarda SÓ {lat,lng}: o Google Maps recusa propriedade extra num LatLngLiteral. */
+let locStatusText = "";
+let userAccuracy = null;
+function setLocStatus(msg, kind){
+  locStatusText = msg || "";
+  const el = document.getElementById("loc-status");
+  if (el) { el.textContent = locStatusText; el.dataset.kind = kind || ""; }
+}
+function geoErrorText(err){
+  const c = err && err.code;
+  if (c === 1) return "A localização está bloqueada para este site. Toque no cadeado ao lado do endereço (ou nas configurações do navegador), libere \"Localização\" e toque em 📍 de novo.";
+  if (c === 2) return "Não consegui descobrir onde você está (sem sinal de GPS ou Wi-Fi). Tente perto de uma janela, ou defina em \"Estou em…\".";
+  if (c === 3) return "Demorou demais pra achar sua posição. Toque em 📍 de novo, ou defina em \"Estou em…\".";
+  return "Não consegui a localização" + (err && err.message ? " (" + err.message + ")" : "") + ".";
+}
+function getPositionOnce(opts){
+  return new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, opts));
+}
+function applyUserPosition(pos){
+  userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+  userAccuracy = pos.coords.accuracy || null;
+  const originInput = document.getElementById("origin-input");
+  if (originInput && !originInput.value) originInput.value = "Minha localização";
+  renderUserLocationMarker("mapa");
+  renderUserLocationMarker("crono");
+  updateCronoMap();
+  const acc = Math.round(userAccuracy || 0);
+  const txt = acc >= 1000 ? `${(acc / 1000).toFixed(1)} km` : `${acc} m`;
+  if (acc > 5000) setLocStatus(`Achei, mas com precisão baixa (~${txt}), provavelmente por causa da rede ou de VPN. Se estiver errado, defina em "Estou em…".`, "warn");
+  else setLocStatus(`Você está aqui (precisão ~${txt}).`, "ok");
+}
+function panToUser(){
+  if (!userLocation) return;
+  if (usingGoogle && gMapMapa) {
+    gMapMapa.panTo(userLocation);
+    if ((gMapMapa.getZoom() || 0) < 13) gMapMapa.setZoom(14);
+  } else if (lMapMapa) {
+    lMapMapa.setView([userLocation.lat, userLocation.lng], Math.max(lMapMapa.getZoom() || 0, 14));
+  }
+}
+async function locateMe(){
+  if (window.isSecureContext === false) { setLocStatus("A localização só funciona numa página segura (https).", "err"); return false; }
+  if (!navigator.geolocation) { setLocStatus("Este navegador não oferece localização.", "err"); return false; }
+  setLocStatus("Procurando você…", "busy");
+  let pos = null, err = null;
+  for (const opts of [{ enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
+                      { enableHighAccuracy: true,  timeout: 20000, maximumAge: 0 }]) {
+    try { pos = await getPositionOnce(opts); break; }
+    catch (e) { err = e; if (e && e.code === 1) break; }   // negado: tentar de novo não adianta
+  }
+  if (!pos) { setLocStatus(geoErrorText(err), "err"); return false; }
+  // o botão é o "estou aqui agora": vale mais que um ponto manual antigo
+  storageSet(manualLocationKey(), null);
+  const inp = document.getElementById("my-location-input");
+  if (inp) inp.value = "";
+  applyUserPosition(pos);
+  panToUser();
+  return true;
+}
+function wireLocateButton(){
+  const b = document.getElementById("locate-btn");
+  if (b) b.onclick = () => { locateMe(); };
+}
+
 function requestUserLocation(){
   // se você já definiu manualmente, respeitamos isso e nem perguntamos ao navegador
-  if (loadManualLocation()) { renderUserLocationMarker("mapa"); renderUserLocationMarker("crono"); updateCronoMap(); return; }
-  if (!navigator.geolocation) return;
+  if (loadManualLocation()) {
+    setLocStatus(`Ponto definido por você: ${userLocation.label || "manual"}. Toque em 📍 pra usar o GPS.`, "ok");
+    renderUserLocationMarker("mapa"); renderUserLocationMarker("crono"); updateCronoMap();
+    return;
+  }
+  if (window.isSecureContext === false) { setLocStatus("A localização só funciona numa página segura (https).", "err"); return; }
+  if (!navigator.geolocation) { setLocStatus("Este navegador não oferece localização.", "err"); return; }
   navigator.geolocation.getCurrentPosition(
-    (pos) => {
-      userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-      const originInput = document.getElementById("origin-input");
-      if (originInput && !originInput.value) originInput.value = "Minha localização";
-      renderUserLocationMarker("mapa");
-      renderUserLocationMarker("crono");
-      // a localização chega de forma assíncrona, depois do primeiro render — sem isso,
-      // o trecho "a partir de onde você está" fica com um cálculo desatualizado (ou nenhum)
-      updateCronoMap();
-    },
-    () => { /* usuário negou ou não deu — segue sem isso, sem travar o app */ },
-    { enableHighAccuracy: false, timeout: 8000 }
+    (pos) => applyUserPosition(pos),
+    (err) => setLocStatus(geoErrorText(err), "err"),
+    { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
   );
 }
 let gUserLocationMarkers = { mapa: null, crono: null };
+let lUserMarkers = { mapa: null, crono: null };
 function renderUserLocationMarker(target = "mapa"){
   if (!userLocation) return;
   if (usingGoogle) {
@@ -3579,7 +3748,8 @@ function renderUserLocationMarker(target = "mapa"){
   } else {
     const layer = target === "mapa" ? lMarkersMapa : lMarkersCrono;
     if (layer) {
-      L.circleMarker([userLocation.lat, userLocation.lng], { radius: 8, color:"#fff", weight:2, fillColor:"#4A90E2", fillOpacity:1 })
+      if (lUserMarkers[target]) layer.removeLayer(lUserMarkers[target]);
+      lUserMarkers[target] = L.circleMarker([userLocation.lat, userLocation.lng], { radius: 8, color:"#fff", weight:2, fillColor:"#4A90E2", fillOpacity:1 })
         .bindTooltip("Você está aqui").addTo(layer);
     }
   }
@@ -3667,6 +3837,7 @@ function renderMapView(){
     renderNeighborhoodLabels(gMapMapa, trip.neighborhoods || []);
   } else {
     lMarkersMapa.clearLayers();
+    renderUserLocationMarker("mapa");   // clearLayers apagava a bolinha azul a cada redesenho
     visiblePlaces.forEach(p => {
       const icon = L.icon({ iconUrl: redPinDataUri(tierColor(p.tier)), iconSize:[24,34], iconAnchor:[12,34], popupAnchor:[0,-30] });
       const m = L.marker([p.lat, p.lng], { icon }).addTo(lMarkersMapa);
@@ -3795,6 +3966,7 @@ async function openPlaceModal(place){
   const modalTier = document.getElementById("modal-tier");
   const paintModalTier = () => { modalTier.innerHTML = tierQuick(place); wireTierButtons(modalTier, () => { paintModalTier(); renderCatalog(); renderMapView(); renderTimeline(); }); };
   paintModalTier();
+  document.getElementById("modal-del-btn").onclick = () => { if (deletePlace(place.id)) closePlaceModal(); };
   document.getElementById("modal-hide-btn").onclick = () => { markVisited(place.id); closePlaceModal(); renderMapView(); renderTimeline(); };
 
   const carousel = document.getElementById("modal-carousel");
@@ -4609,7 +4781,13 @@ async function pullFromSupabase(){
     const ovr = {};
     status.data.forEach(r => { const m = TIER_ROW.exec(r.place_id || ""); if (m) ovr[m[2]] = Number(m[1]); });
     storageSet(tierOvrKey(), ovr);
+    const dp = [], dbk = [];
+    status.data.forEach(r => { const m = DEL_ROW.exec(r.place_id || ""); if (m) (m[1] === "p" ? dp : dbk).push(m[2]); });
+    storageSet(delPlacesKey(), dp);
+    storageSet(delBlocksKey(), dbk);
+    applyDeletions();
     applyTierOverrides();
+    refreshRestoreButtons();
   }
   if (applyPlanSeed()) await pushPlan();
   if (checks.data?.length) {
@@ -4628,7 +4806,7 @@ async function pullFromSupabase(){
   if (currentView === "schedule" && currentSubView === "dias") renderMyPlan();
   if (currentView === "catalog") renderCatalog();
   if (currentView === "checklist") renderChecklist();
-  renderTimeline(); renderMapView();
+  ensureVisibleDay(); renderDayTabs(); renderTimeline(); renderMapView();
 }
 
 /* A tabela `expenses` só existe depois da migração 2.7.0. Enquanto não
@@ -4860,7 +5038,9 @@ async function pushPlaceStatusOnce(){
     const ovr = storageGet(tierOvrKey(), {});
     const rows = [
       ...hidden.map(pid => ({ id: uuid(), user_id: sbUser.id, trip_id: sbTripId, place_id: pid, visited: true })),
-      ...Object.entries(ovr).map(([pid, t]) => ({ id: uuid(), user_id: sbUser.id, trip_id: sbTripId, place_id: `tier~${t}~${pid}`, visited: false }))
+      ...Object.entries(ovr).map(([pid, t]) => ({ id: uuid(), user_id: sbUser.id, trip_id: sbTripId, place_id: `tier~${t}~${pid}`, visited: false })),
+      ...deletedPlaceIds().map(pid => ({ id: uuid(), user_id: sbUser.id, trip_id: sbTripId, place_id: `del~p~${pid}`, visited: false })),
+      ...deletedBlockLabels().map(lb => ({ id: uuid(), user_id: sbUser.id, trip_id: sbTripId, place_id: `del~b~${lb}`, visited: false }))
     ];
     await sbRun(sb.from("place_status").delete().eq("trip_id", sbTripId), "apagar status");
     if (rows.length) await sbRun(sb.from("place_status").insert(rows), "salvar status");
@@ -6806,6 +6986,7 @@ function renderCatalog(){
               <a class="pin-link" data-pin-for="${p.id}" target="_blank" rel="noopener" href="${directionsUrl(p)}">Ver no mapa</a>
               <span class="spacer"></span>
               ${tierQuick(p)}
+              <button class="link-btn" data-cat-del="${p.id}" type="button">Apagar</button>
               <button class="link-btn" data-cat-hide="${p.id}">${visited ? "Desmarcar" : "Já fui"}</button>
             </div>
           </div>
@@ -6815,6 +6996,7 @@ function renderCatalog(){
   }).join("");
 
   wireTierButtons(body, () => { renderCatalog(); renderMapView(); renderTimeline(); });
+  body.querySelectorAll("[data-cat-del]").forEach(b => b.onclick = (ev) => { ev.stopPropagation(); deletePlace(b.dataset.catDel); });
   body.querySelectorAll("[data-cat-hide]").forEach(b => b.onclick = () => {
     const id = b.dataset.catHide;
     isHidden(id) ? unhidePlace(id) : markVisited(id);
@@ -6907,6 +7089,7 @@ function blockGroups(trip){
 
   const groups = new Map();
   trip.days.forEach((day, i) => {
+    if (isBlockDeleted(day)) return;
     // Bloco multi-cidade é agrupado pela âncora que vem primeiro no roteiro.
     const anchors = [...new Set(blockCities(day).map(c => anchorOf.get(c)).filter(Boolean))]
       .sort((a, b) => rankOf(a) - rankOf(b) || a.localeCompare(b, "pt"));
@@ -6930,6 +7113,7 @@ function blockGroups(trip){
 }
 
 function renderDayTabs(){
+  ensureVisibleDay();
   const trip = currentTrip();
   const tabs = document.getElementById("day-tabs");
   tabs.innerHTML = "";
@@ -6950,7 +7134,7 @@ function renderDayTabs(){
   const groups = blockGroups(trip);
   // Sem itinerary (viagem nova), cai na faixa corrida de antes.
   if (!(trip.itinerary || []).length) {
-    trip.days.forEach((_, i) => tabs.appendChild(makeTab(i)));
+    visibleDayIndexes().forEach(i => tabs.appendChild(makeTab(i)));
     return;
   }
 
@@ -6967,17 +7151,23 @@ function renderDayTabs(){
 
 function slotOptionIds(dayIndex, slotIndex, baseIds){
   const extra = getExtraIds(dayIndex, slotIndex);
-  return [...baseIds, ...extra].filter(id => !isHidden(id));
+  return [...baseIds, ...extra].filter(id => !isHidden(id) && !isPlaceGone(id));
 }
 
 function periodLabel(period){ return { manha:"Manhã", tarde:"Tarde", noite:"Noite" }[period] || ""; }
 
 function renderTimeline(){
+  ensureVisibleDay();
   const trip = currentTrip();
   const day = trip.days[currentDayIndex];
   const timeline = document.getElementById("timeline");
   timeline.style.setProperty("--line-color", day.lineColor);
   timeline.innerHTML = "";
+  const delRow = document.createElement("div");
+  delRow.className = "block-del-row";
+  delRow.innerHTML = '<button class="link-btn" type="button" id="block-del-btn">Apagar este bloco</button>';
+  timeline.appendChild(delRow);
+  delRow.querySelector("button").onclick = () => deleteBlock(currentDayIndex);
 
   // Bloco pode trazer um recado próprio (day.note), pra conselho que não é
   // lugar nenhum e portanto não cabe num slot — "comece pela área comum do
@@ -7318,6 +7508,7 @@ async function updateCronoMap(){
       : `~${totalMin} min (a pé/carro — trem não é coberto pela API)`;
   } else {
     lMarkersCrono.clearLayers(); lRouteCrono.clearLayers();
+    lUserMarkers.crono = null;
     renderUserLocationMarker("crono");
     stops.forEach((s, i) => {
       L.circleMarker([s.lat,s.lng], { radius:8, color: day.lineColor, fillColor: day.lineColor, fillOpacity:.9, weight:2 })
